@@ -1,0 +1,29 @@
+{
+  "name": "tradestream-backend",
+  "version": "1.0.0",
+  "description": "TradeStream market data ingestor, paper/testnet trading REST & WebSocket API, strategy runner, and backtester",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "ingestor": "node src/ingestor.js",
+    "migrate": "node src/db/migrate.js",
+    "test": "jest",
+    "test:coverage": "jest --coverage"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}
