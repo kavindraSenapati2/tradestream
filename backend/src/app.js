@@ -4,6 +4,10 @@ const helmet = require('helmet');
 const { createAuthMiddleware } = require('./middleware/auth');
 const { createRateLimiter } = require('./middleware/rateLimiter');
 const { createAuthRouter } = require('./routes/auth');
+const { createCandlesRouter } = require('./routes/candles');
+const { createKeysRouter } = require('./routes/keys');
+const { createOrdersRouter } = require('./routes/orders');
+const { createPositionsRouter } = require('./routes/positions');
 
 function createApp(deps) {
   const {
@@ -51,19 +55,12 @@ function createApp(deps) {
     })
   );
 
-  // Mount feature routers when registered
-  if (extraRouters.candles) {
-    app.use('/candles', authMiddleware, userRateLimiter, extraRouters.candles({ pool, config, logger }));
-  }
-  if (extraRouters.keys) {
-    app.use('/keys', authMiddleware, userRateLimiter, extraRouters.keys({ pool, config, logger }));
-  }
-  if (extraRouters.orders) {
-    app.use('/orders', authMiddleware, userRateLimiter, extraRouters.orders({ pool, config, logger, binanceClient }));
-  }
-  if (extraRouters.positions) {
-    app.use('/positions', authMiddleware, userRateLimiter, extraRouters.positions({ pool, config, logger }));
-  }
+  // Core REST endpoints
+  app.use('/candles', authMiddleware, userRateLimiter, (extraRouters.candles || createCandlesRouter)({ pool, config, logger }));
+  app.use('/keys', authMiddleware, userRateLimiter, (extraRouters.keys || createKeysRouter)({ pool, config, logger }));
+  app.use('/orders', authMiddleware, userRateLimiter, (extraRouters.orders || createOrdersRouter)({ pool, config, logger, binanceClient }));
+  app.use('/positions', authMiddleware, userRateLimiter, (extraRouters.positions || createPositionsRouter)({ pool, config, logger }));
+
   if (extraRouters.backtest) {
     app.use('/backtest', authMiddleware, userRateLimiter, extraRouters.backtest({ pool, config, logger }));
   }
