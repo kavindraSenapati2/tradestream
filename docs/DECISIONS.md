@@ -17,3 +17,6 @@ The SMA crossover, stop-loss, and max-position-size rules live in a single pure 
 
 ## 6. Binance Retry Policy and Backoff Separation
 The Spot Testnet client retries transient network failures, HTTP `5xx`, and `429` responses using exponential backoff with full jitter, honoring `Retry-After` headers and failing fast on non-retryable `4xx` rejections (such as invalid quantity or permissions). Repeated `418` IP-ban responses trigger a local cooldown guard instead of retrying aggressively.
+
+## 7. Single-Channel Redis Fanout and Advisory-Locked Migrations
+The ingestor publishes all live symbol updates to one Redis channel (`market:live`) and the WebSocket server filters in-memory via an inverted `symbol -> Set<WebSocket>` map, avoiding Redis `SUBSCRIBE`/`UNSUBSCRIBE` churn as clients connect or change tickers. Database schema migrations acquire a PostgreSQL session advisory lock (`pg_advisory_lock`) so concurrent `api` and `ingestor` container startups never race on `CREATE TABLE` or seed inserts.

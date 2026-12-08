@@ -23,10 +23,18 @@ async function startIngestor(options = {}) {
     flushIntervalMs: config.candleFlushIntervalMs,
     logger,
     onLiveUpdate: async (candle) => {
-      await publishLiveUpdate(redis, candle);
+      try {
+        await publishLiveUpdate(redis, candle);
+      } catch (err) {
+        logger.warn('failed to publish live update to redis', { error: err.message });
+      }
     },
     onCandleClosed: async (candle) => {
-      await publishClosedCandle(redis, candle);
+      try {
+        await publishClosedCandle(redis, candle);
+      } catch (err) {
+        logger.warn('failed to publish closed candle to redis', { error: err.message });
+      }
       if (strategyRunner) {
         await strategyRunner.onClosedCandle(candle);
       }
@@ -112,13 +120,13 @@ async function startIngestor(options = {}) {
 if (require.main === module) {
   const config = loadConfig();
   const logger = createLogger(config.logLevel);
+  const pool = createPool(config.databaseUrl);
   let runner = null;
 
-  // Optional live strategy runner wiring (loaded dynamically if available)
+  // Optional live strategy runner wiring
   if (config.strategy.enabled) {
     try {
       const { createLiveStrategyRunner } = require('./strategy/runner');
-      const pool = createPool(config.databaseUrl);
       runner = createLiveStrategyRunner({
         pool,
         config: config.strategy,
@@ -129,7 +137,7 @@ if (require.main === module) {
     }
   }
 
-  startIngestor({ config, logger, strategyRunner: runner })
+  startIngestor({ config, logger, pool, strategyRunner: runner })
     .then(({ shutdown }) => {
       process.on('SIGINT', () => shutdown().then(() => process.exit(0)));
       process.on('SIGTERM', () => shutdown().then(() => process.exit(0)));

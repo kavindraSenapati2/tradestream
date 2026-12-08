@@ -24,8 +24,29 @@ function createInMemoryTradingPool() {
     }
   ];
 
+  let txSnapshot = null;
+
   async function runQuery(sql, params = []) {
-    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+    if (sql === 'BEGIN') {
+      txSnapshot = {
+        orders: orders.map((o) => ({ ...o })),
+        positions: Array.from(positions.entries()).map(([k, v]) => [k, { ...v }])
+      };
+      return { rowCount: 0, rows: [] };
+    }
+    if (sql === 'COMMIT') {
+      txSnapshot = null;
+      return { rowCount: 0, rows: [] };
+    }
+    if (sql === 'ROLLBACK') {
+      if (txSnapshot) {
+        orders.splice(0, orders.length, ...txSnapshot.orders);
+        positions.clear();
+        for (const [k, v] of txSnapshot.positions) {
+          positions.set(k, v);
+        }
+        txSnapshot = null;
+      }
       return { rowCount: 0, rows: [] };
     }
 
@@ -116,6 +137,24 @@ function createInMemoryTradingPool() {
         created_at: new Date().toISOString()
       };
       orders.push(row);
+      return { rowCount: 1, rows: [row] };
+    }
+
+    if (sql.includes('SELECT * FROM orders WHERE id = $1 AND user_id = $2')) {
+      const [id, userId] = params;
+      const found = orders.find((o) => o.id === id && o.user_id === userId);
+      return found ? { rowCount: 1, rows: [found] } : { rowCount: 0, rows: [] };
+    }
+
+    if (sql.includes('UPDATE orders') && sql.includes('COALESCE(exchange_order_id')) {
+      const [exId, status, execQty, execPrice, rawResp, id] = params;
+      const row = orders.find((o) => o.id === id);
+      if (!row) return { rowCount: 0, rows: [] };
+      row.exchange_order_id = row.exchange_order_id || exId;
+      row.status = status;
+      row.executed_qty = execQty;
+      row.executed_price = execPrice;
+      row.raw_response = rawResp;
       return { rowCount: 1, rows: [row] };
     }
 
@@ -326,5 +365,75 @@ describe('Encrypted Keys, REST Orders, Positions & Idempotency', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(candlesRes.status).toBe(200);
     expect(candlesRes.body.count).toBe(1);
+
+    const listOrdersRes = await request(app)
+      .get('/orders?symbol=BTCUSDT&mode=paper')
+      .set('Authorization', `Bearer ${token}`);
+    expect(listOrdersRes.status).toBe(200);
+    expect(listOrdersRes.body.orders).toHaveLength(2);
+
+    const badIdRes = await request(app)
+      .get('/orders/not-a-uuid')
+      .set('Authorization', `Bearer ${token}`);
+    expect(badIdRes.status).toBe(400);
+
+    const missingIdRes = await request(app)
+      .get(`/orders/${crypto.randomUUID()}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(missingIdRes.status).toBe(404);
+
+    const keysStatus = await request(app)
+      .get('/keys')
+      .set('Authorization', `Bearer ${token}`);
+    expect(keysStatus.status).toBe(200);
+    expect(keysStatus.body.configured).toBe(false);
+  });
+
+  test('GET /orders/:id?sync=true reconciles testnet order status from Binance', async () => {
+    const pool = createInMemoryTradingPool();
+    const mockBinanceClient = {
+      async placeOrder({ clientOrderId }) {
+        return { orderId: 7771, clientOrderId, status: 'NEW', executedQty: '0', cummulativeQuoteQty: '0' };
+      },
+      async queryOrder({ clientOrderId }) {
+        return {
+          orderId: 7771,
+          clientOrderId,
+          status: 'FILLED',
+          executedQty: '0.02',
+          cummulativeQuoteQty: '820.0'
+        };
+      }
+    };
+    const app = createApp({ config, pool, redis: null, binanceClient: mockBinanceClient });
+    const token = signToken({ id: 'sync-user', email: 'sync@test.com' }, config.jwtSecret, '1h');
+
+    await request(app)
+      .put('/keys')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ apiKey: 'testkey123456', apiSecret: 'testsecret123456' });
+
+    const created = await request(app)
+      .post('/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        symbol: 'BTCUSDT',
+        side: 'BUY',
+        type: 'LIMIT',
+        price: 41000,
+        mode: 'testnet',
+        quantity: 0.02,
+        clientOrderId: 'sync-order-1'
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.order.status).toBe('NEW');
+
+    const synced = await request(app)
+      .get(`/orders/${created.body.order.id}?sync=true`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(synced.status).toBe(200);
+    expect(synced.body.order.status).toBe('FILLED');
+    expect(synced.body.order.executed_qty).toBe(0.02);
+    expect(synced.body.order.executed_price).toBeCloseTo(41000, 6);
   });
 });

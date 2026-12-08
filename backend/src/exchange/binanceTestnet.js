@@ -15,8 +15,8 @@ class ExchangeApiError extends Error {
 }
 
 class ExchangeRateLimitError extends ExchangeApiError {
-  constructor(message, { status = 429, retryAfterMs = null, body = null } = {}) {
-    super(message, { status, code: status, body, retryable: status === 429 });
+  constructor(message, { status = 429, retryAfterMs = null, body = null, retryable = false } = {}) {
+    super(message, { status, code: status, body, retryable });
     this.name = 'ExchangeRateLimitError';
     this.statusCode = 429;
     this.retryAfterMs = retryAfterMs;

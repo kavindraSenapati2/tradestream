@@ -30,6 +30,8 @@ const listOrdersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50)
 });
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function createOrdersRouter({ pool, config, binanceClient }) {
   const router = express.Router();
 
@@ -96,6 +98,9 @@ function createOrdersRouter({ pool, config, binanceClient }) {
 
   router.get('/:id', async (req, res, next) => {
     try {
+      if (!UUID_REGEX.test(req.params.id)) {
+        return res.status(400).json({ error: 'ValidationError', message: 'Invalid order UUID' });
+      }
       const orderRes = await pool.query(
         `SELECT * FROM orders WHERE id = $1 AND user_id = $2`,
         [req.params.id, req.user.id]
@@ -120,17 +125,28 @@ function createOrdersRouter({ pool, config, binanceClient }) {
             orderId: order.exchange_order_id,
             clientOrderId: order.client_order_id
           });
+          const remoteExecQty = Number(remote.executedQty ?? order.executed_qty);
+          const remoteCummQuote = Number(remote.cummulativeQuoteQty || 0);
+          const remoteExecPrice =
+            remoteExecQty > 0 && remoteCummQuote > 0
+              ? remoteCummQuote / remoteExecQty
+              : Number(remote.price || 0) || order.executed_price;
+
           const updated = await pool.query(
             `UPDATE orders
-             SET status = $1,
-                 executed_qty = $2,
-                 raw_response = $3,
+             SET exchange_order_id = COALESCE(exchange_order_id, $1),
+                 status = $2,
+                 executed_qty = $3,
+                 executed_price = $4,
+                 raw_response = $5,
                  updated_at = NOW()
-             WHERE id = $4
+             WHERE id = $6
              RETURNING *`,
             [
+              remote.orderId !== undefined ? String(remote.orderId) : null,
               String(remote.status || order.status).toUpperCase(),
-              Number(remote.executedQty ?? order.executed_qty),
+              remoteExecQty,
+              remoteExecPrice,
               JSON.stringify(remote),
               order.id
             ]

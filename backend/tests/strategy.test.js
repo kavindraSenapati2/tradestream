@@ -1,3 +1,6 @@
+const request = require('supertest');
+const { createApp } = require('../src/app');
+const { signToken } = require('../src/middleware/auth');
 const { SmaCrossoverStrategy } = require('../src/strategy/smaCrossover');
 const { createLiveStrategyRunner, SYSTEM_STRATEGY_USER_ID } = require('../src/strategy/runner');
 
@@ -148,5 +151,49 @@ describe('SMA Crossover Strategy & Live Paper Runner', () => {
     expect(executedOrders[0].userId).toBe(SYSTEM_STRATEGY_USER_ID);
     expect(executedOrders[0].payload.mode).toBe('paper');
     expect(executedOrders[0].payload.side).toBe('BUY');
+  });
+
+  test('GET /strategy/decisions returns logged strategy decisions', async () => {
+    const config = {
+      jwtSecret: 'strategy-decisions-jwt-secret-long-enough',
+      jwtExpiresIn: '1h',
+      encryptionKey: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      rateLimitWindowSec: 60,
+      rateLimitMaxRequests: 100
+    };
+    const mockPool = {
+      async query(sql) {
+        if (sql.includes('FROM strategy_decisions')) {
+          return {
+            rowCount: 1,
+            rows: [
+              {
+                id: 1,
+                strategy_name: 'sma_crossover',
+                symbol: 'BTCUSDT',
+                candle_open_time: '2026-01-01T00:05:00.000Z',
+                close_price: '41000',
+                short_sma: '40800',
+                long_sma: '40500',
+                signal: 'BUY',
+                reason: 'Bullish SMA(5) crossed above SMA(20)',
+                position_qty: '0.01',
+                order_id: null
+              }
+            ]
+          };
+        }
+        throw new Error(`Unexpected SQL: ${sql}`);
+      }
+    };
+    const app = createApp({ config, pool: mockPool, redis: null });
+    const token = signToken({ id: 'u1', email: 'u1@test.com' }, config.jwtSecret, '1h');
+
+    const res = await request(app)
+      .get('/strategy/decisions?symbol=BTCUSDT&limit=10')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.decisions).toHaveLength(1);
+    expect(res.body.decisions[0].signal).toBe('BUY');
   });
 });

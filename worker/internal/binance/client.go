@@ -66,9 +66,13 @@ func BuildStreamURL(baseURL string, symbols []string, interval string) (string, 
 		return "", fmt.Errorf("invalid baseURL: %w", err)
 	}
 
-	q := parsed.Query()
-	q.Set("streams", strings.Join(streams, "/"))
-	parsed.RawQuery = q.Encode()
+	// Preserve literal '@' and '/' required by Binance combined stream endpoint.
+	streamParam := "streams=" + strings.Join(streams, "/")
+	if parsed.RawQuery != "" {
+		parsed.RawQuery = parsed.RawQuery + "&" + streamParam
+	} else {
+		parsed.RawQuery = streamParam
+	}
 	return parsed.String(), nil
 }
 

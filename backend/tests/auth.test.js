@@ -1,6 +1,7 @@
 const request = require('supertest');
 const crypto = require('crypto');
 const { createApp } = require('../src/app');
+const { sanitizeMeta } = require('../src/utils/logger');
 const {
   hashPassword,
   verifyPassword,
@@ -131,5 +132,20 @@ describe('Auth, Password Hashing, JWT & AES-256-GCM Encryption', () => {
       .set('Authorization', `Bearer ${loginRes.body.token}`);
     expect(okMe.status).toBe(200);
     expect(okMe.body.user.email).toBe('alice@example.com');
+  });
+
+  test('logger sanitizeMeta redacts sensitive credentials and secrets', () => {
+    const clean = sanitizeMeta({
+      user: 'alice',
+      password: 'plain-password',
+      apiSecret: 'secret-value',
+      nested: { token: 'jwt-abc', api_key: 'key-123', okField: 42 }
+    });
+    expect(clean.user).toBe('alice');
+    expect(clean.password).toBe('[REDACTED]');
+    expect(clean.apiSecret).toBe('[REDACTED]');
+    expect(clean.nested.token).toBe('[REDACTED]');
+    expect(clean.nested.api_key).toBe('[REDACTED]');
+    expect(clean.nested.okField).toBe(42);
   });
 });

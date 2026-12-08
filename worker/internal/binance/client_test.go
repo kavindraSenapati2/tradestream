@@ -19,7 +19,7 @@ func TestBuildStreamURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "wss://stream.binance.com:9443/stream?streams=btcusdt%40kline_1m%2Fethusdt%40kline_1m"
+	want := "wss://stream.binance.com:9443/stream?streams=btcusdt@kline_1m/ethusdt@kline_1m"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

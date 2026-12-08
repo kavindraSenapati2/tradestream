@@ -1,0 +1,109 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tradestream-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tradestream}
+      POSTGRES_USER: ${POSTGRES_USER:-tradestream}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tradestream_local_dev_pw}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tradestream} -d ${POSTGRES_DB:-tradestream}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tradestream-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: tradestream-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-tradestream}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-tradestream_local_rabbit_pw}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  go-worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    container_name: tradestream-go-worker
+    env_file:
+      - .env
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tradestream}:${RABBITMQ_PASS:-tradestream_local_rabbit_pw}@rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ingestor:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: tradestream-ingestor
+    command: ["node", "src/ingestor.js"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tradestream}:${POSTGRES_PASSWORD:-tradestream_local_dev_pw}@postgres:5432/${POSTGRES_DB:-tradestream}
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tradestream}:${RABBITMQ_PASS:-tradestream_local_rabbit_pw}@rabbitmq:5672
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: tradestream-api
+    command: ["node", "src/server.js"]
+    env_file:
+      - .env
+    environment:
+      PORT: ${PORT:-3000}
+      DATABASE_URL: postgres://${POSTGRES_USER:-tradestream}:${POSTGRES_PASSWORD:-tradestream_local_dev_pw}@postgres:5432/${POSTGRES_DB:-tradestream}
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tradestream}:${RABBITMQ_PASS:-tradestream_local_rabbit_pw}@rabbitmq:5672
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

@@ -8,7 +8,8 @@
     "ingestor": "node src/ingestor.js",
     "migrate": "node src/db/migrate.js",
     "test": "jest",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "bench": "node scripts/bench.js"
   },
   "dependencies": {
     "amqplib": "^0.10.5",

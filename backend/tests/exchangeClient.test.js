@@ -145,4 +145,33 @@ describe('Binance Spot Testnet Client (HMAC, Retries, Backoff, Rate Limits)', ()
       })
     ).rejects.toThrow(/cooldown/i);
   });
+
+  test('429 with Retry-After exceeding maxDelayMs fails fast without sleeping or retrying', async () => {
+    let calls = 0;
+    const sleeps = [];
+    const client = new BinanceTestnetClient({
+      fetchImpl: async () => {
+        calls += 1;
+        return mockResponse(429, { code: -1003, msg: 'Too many requests' }, { 'Retry-After': '60' });
+      },
+      maxRetries: 3,
+      maxDelayMs: 5000,
+      sleepFn: async (ms) => sleeps.push(ms)
+    });
+
+    await expect(
+      client.placeOrder({
+        apiKey: 'k1234567890',
+        apiSecret: 's1234567890',
+        symbol: 'BTCUSDT',
+        side: 'BUY',
+        type: 'MARKET',
+        quantity: 0.01,
+        clientOrderId: 'rate-fast-fail-1'
+      })
+    ).rejects.toThrow(ExchangeRateLimitError);
+
+    expect(calls).toBe(1);
+    expect(sleeps).toHaveLength(0);
+  });
 });
