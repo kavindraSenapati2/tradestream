@@ -8,6 +8,8 @@ const { createCandlesRouter } = require('./routes/candles');
 const { createKeysRouter } = require('./routes/keys');
 const { createOrdersRouter } = require('./routes/orders');
 const { createPositionsRouter } = require('./routes/positions');
+const { createBacktestRouter } = require('./routes/backtest');
+const { createStrategyRouter } = require('./routes/strategy');
 
 function createApp(deps) {
   const {
@@ -60,13 +62,8 @@ function createApp(deps) {
   app.use('/keys', authMiddleware, userRateLimiter, (extraRouters.keys || createKeysRouter)({ pool, config, logger }));
   app.use('/orders', authMiddleware, userRateLimiter, (extraRouters.orders || createOrdersRouter)({ pool, config, logger, binanceClient }));
   app.use('/positions', authMiddleware, userRateLimiter, (extraRouters.positions || createPositionsRouter)({ pool, config, logger }));
-
-  if (extraRouters.backtest) {
-    app.use('/backtest', authMiddleware, userRateLimiter, extraRouters.backtest({ pool, config, logger }));
-  }
-  if (extraRouters.strategy) {
-    app.use('/strategy', authMiddleware, userRateLimiter, extraRouters.strategy({ pool, config, logger }));
-  }
+  app.use('/backtest', authMiddleware, userRateLimiter, (extraRouters.backtest || createBacktestRouter)({ pool, config, logger }));
+  app.use('/strategy', authMiddleware, userRateLimiter, (extraRouters.strategy || createStrategyRouter)({ pool, config, logger }));
 
   app.use((err, _req, res, _next) => {
     if (logger) {
