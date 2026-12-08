@@ -1,0 +1,23 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Node.js
+node_modules/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+
+# Go binaries
+worker/bin/
+*.exe
+*.out
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+logs/
+*.log
